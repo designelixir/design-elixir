@@ -20,6 +20,7 @@ interface SelectedClientData {
   project_id: string;
   project_name: string;
   project_color: string;
+  project_hourly: number;
 }
 
 export default function EditTimeEntry({ entry, onEntryUpdated }: EditTimeEntryProps) {
@@ -66,7 +67,8 @@ export default function EditTimeEntry({ entry, onEntryUpdated }: EditTimeEntryPr
       client_last: project.client_last || '',
       project_id: project.project_id || '',
       project_name: project.project_name || '',
-      project_color: project.project_color || '#CCCCCC'
+      project_color: project.project_color || '#CCCCCC', 
+      project_hourly: project.hourly_rate || 50,
     } : null;
 
     const start = new Date(entry.start_time);

@@ -88,6 +88,7 @@ export interface SelectedClientData {
   project_id: string;
   project_name: string;
   project_color: string;
+  project_hourly: number;
 }
 
 export interface ClientProject {
@@ -185,3 +186,4 @@ export interface PDFLineItem {
   rate: number;
   type: 'fixed' | 'hourly' | 'other';
 }
+

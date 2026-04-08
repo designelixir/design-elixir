@@ -116,7 +116,8 @@ export default function SearchAndSelectClient({ selectedClient, onClientSelect }
         client_last: client.client_last,
         project_id: '',
         project_name: 'No Project',
-        project_color: '#CCCCCC'
+        project_color: '#CCCCCC',
+        project_hourly: 50,
       });
       setSearchTerm('');
       setIsOpen(false);
@@ -128,7 +129,8 @@ export default function SearchAndSelectClient({ selectedClient, onClientSelect }
         client_last: client.client_last,
         project_id: projects[0].id,
         project_name: projects[0].project_name,
-        project_color: projects[0].color || '#CCCCCC'
+        project_color: projects[0].color || '#CCCCCC',
+        project_hourly: projects[0].hourly_rate || 50,
       });
       setSearchTerm('');
       setIsOpen(false);
@@ -149,6 +151,7 @@ export default function SearchAndSelectClient({ selectedClient, onClientSelect }
       client_last: selectedClientForProjects.client_last,
       project_id: project.id,
       project_name: project.project_name,
+      project_hourly: project.hourly_rate || 50,
       project_color: project.color || '#CCCCCC'
     });
     setSearchTerm('');

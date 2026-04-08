@@ -214,12 +214,16 @@ td h3 {font-weight: 400;}
 .rich-text-box {min-height: 200px; border: 1px solid #ccc; padding: 10px; width: 100%;}
 
 /* PDF EDITOR  */
-.pdf-size { height: 80vh; border: 1px solid red; aspect-ratio: 8.5/11;  background: white;}
+.pdf-preview-container {border: 1px solid green; height: calc(100vh - 250px); margin-right: 15px; aspect-ratio: 8.5/11; }
+.pdf-size { height: 80vh; border: 1px solid red;   background: white;}
 .pdf-header {background: var(--navy); color: white; padding: 0 25px}
 .pdf-header h1 {font-size: 36px;}
 
-.pdf-tab-container {border: 2px solid blue; padding: 10px;}
-
+/* PDFToolbar.tsx */
+.pdf-toolbar-wrapper {width: 100%; max-width: 50%; min-width: 400px;}
+.pdf-tab-container {border: 2px solid var(--white-3); padding: 10px;}
+.pdf-line-items-table th {font-weight: 800; text-transform: uppercase; margin-bottom: 5px; font-size: 12px;}
+.pdf-line-items-table td {padding: 3px 2px;}
 .fade-in{-webkit-animation:fade-in 1.2s cubic-bezier(.39,.575,.565,1.000) both;animation:fade-in 1.2s cubic-bezier(.39,.575,.565,1.000) both}
 @-webkit-keyframes fade-in{0%{opacity:0}100%{opacity:1}}@keyframes fade-in{0%{opacity:0}100%{opacity:1}}
 

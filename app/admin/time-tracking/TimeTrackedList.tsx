@@ -5,7 +5,6 @@ import { fetchProjectById } from '@/app/utils/clientUtils';
 import { TimeEntry, Project, SelectedClientData } from '@/app/admin/types/globalTypes';
 import EditTimeEntry from './EditTimeEntry';
 import SearchAndSelectClient from '../components/SearchAndSelectClient';
-
 import { useTimeEntries } from '../context/TimeEntriesContext';
 import { fetchTimeEntriesAction } from '../actions/timeActions';
 
@@ -17,6 +16,8 @@ interface TimeTrackedListProps {
   allowProjectSelection?: boolean;
   showPastInvoicesByDefault?: boolean;
   loadStyle?: 'byWeeks' | 'fullList';
+  selectedEntries?: string[];
+  onSelectionChange?: (ids: string[]) => void;
 }
 
 interface TimeEntryWithProject extends TimeEntry {
@@ -64,11 +65,8 @@ function getCurrentWeekNumber(): number {
 function isOlderThanOneMonth(weekGroup: WeekGroup): boolean {
   const now = new Date();
   const oneMonthAgo = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-  const currentWeek = getCurrentWeekNumber();
-  const currentYear = now.getFullYear();
-
-  if (weekGroup.year < currentYear) return true;
-  if (weekGroup.year === currentYear && weekGroup.weekNumber < getWeekNumber(oneMonthAgo)) return true;
+  if (weekGroup.year < now.getFullYear()) return true;
+  if (weekGroup.year === now.getFullYear() && weekGroup.weekNumber < getWeekNumber(oneMonthAgo)) return true;
   return false;
 }
 
@@ -78,7 +76,9 @@ export default function TimeTrackedList({
   showCalculations = true,
   allowProjectSelection = true,
   showPastInvoicesByDefault = false,
-  loadStyle = 'byWeeks'
+  loadStyle = 'byWeeks',
+  selectedEntries: controlledSelectedEntries,
+  onSelectionChange,
 }: TimeTrackedListProps) {
   const { refreshTrigger } = useTimeEntries();
   const [allEntries, setAllEntries] = useState<TimeEntryWithProject[]>([]);
@@ -86,13 +86,21 @@ export default function TimeTrackedList({
   const [showInvoicedAsWell, setShowInvoicedAsWell] = useState(showPastInvoicesByDefault);
   const [selectedFilter, setSelectedFilter] = useState<SelectedClientData | null>(null);
   const [activeProjectIds, setActiveProjectIds] = useState<string[]>(filterProjectIds || []);
-  const [selectedEntries, setSelectedEntries] = useState<string[]>([]);
+  const [internalSelectedEntries, setInternalSelectedEntries] = useState<string[]>([]);
   const [loadedOldWeeks, setLoadedOldWeeks] = useState<Set<string>>(new Set());
   const [dateRange, setDateRange] = useState<DateRange>({ start: null, end: null });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [tempStart, setTempStart] = useState('');
   const [tempEnd, setTempEnd] = useState('');
   const datePickerRef = useRef<HTMLDivElement>(null);
+
+  // Controlled vs uncontrolled selection
+  const selectedEntries = controlledSelectedEntries ?? internalSelectedEntries;
+  const setSelectedEntries = (updater: string[] | ((prev: string[]) => string[])) => {
+    const next = typeof updater === 'function' ? updater(selectedEntries) : updater;
+    setInternalSelectedEntries(next);
+    onSelectionChange?.(next);
+  };
 
   const hasFixedFilter = filterProjectIds && filterProjectIds.length > 0;
 
@@ -104,7 +112,6 @@ export default function TimeTrackedList({
     fetchEntries();
   }, [activeProjectIds, showInvoicedAsWell, refreshTrigger]);
 
-  // Close date picker on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (datePickerRef.current && !datePickerRef.current.contains(e.target as Node)) {
@@ -127,7 +134,8 @@ export default function TimeTrackedList({
           client_last: project.client_last,
           project_id: project.id,
           project_name: project.project_name,
-          project_color: project.color || '#CCCCCC'
+          project_color: project.color || '#CCCCCC',
+          project_hourly: project.hourly_rate || 50,
         });
       }
     } catch (err) {
@@ -142,47 +150,45 @@ export default function TimeTrackedList({
   };
 
   const fetchEntries = async () => {
-  setLoading(true);
-  try {
-    const data = await fetchTimeEntriesAction({
-      projectIds: activeProjectIds.length > 0 ? activeProjectIds : undefined,
-    });
+    setLoading(true);
+    try {
+      const data = await fetchTimeEntriesAction({
+        projectIds: activeProjectIds.length > 0 ? activeProjectIds : undefined,
+      });
 
-    let filtered: TimeEntry[] = data ?? [];
-    if (!showInvoicedAsWell) {
-      filtered = filtered.filter((e: TimeEntry) => e.invoice_id == null);
+      let filtered: TimeEntry[] = data ?? [];
+      if (!showInvoicedAsWell) {
+        filtered = filtered.filter((e: TimeEntry) => e.invoice_id == null);
+      }
+
+      const entriesWithProjects: TimeEntryWithProject[] = filtered.map((entry: TimeEntry) => {
+        const p = entry.project;
+        if (!p) return { ...entry, projectData: null };
+        return {
+          ...entry,
+          projectData: {
+            id: p.project_id,
+            project_name: p.project_name,
+            color: p.project_color,
+            client_id: p.client_id,
+            client_first: p.client_first,
+            client_last: p.client_last,
+            client_image: p.project_image,
+            hourly_rate: p.hourly_rate,
+            deadline: p.deadline,
+            active: p.active,
+            created_at: '',
+          },
+        };
+      });
+
+      setAllEntries(entriesWithProjects);
+    } catch (err) {
+      console.error('Error fetching entries:', err);
+    } finally {
+      setLoading(false);
     }
-
-    const entriesWithProjects: TimeEntryWithProject[] = filtered.map((entry: TimeEntry) => {
-      const p = entry.project;
-
-      if (!p) return { ...entry, projectData: null };
-
-      return {
-        ...entry,
-        projectData: {
-          id: p.project_id,
-          project_name: p.project_name,
-          color: p.project_color,
-          client_id: p.client_id,
-          client_first: p.client_first,
-          client_last: p.client_last,
-          client_image: p.project_image,
-          hourly_rate: p.hourly_rate,
-          deadline: p.deadline,
-          active: p.active,
-          created_at: '',
-        }
-      };
-    });
-
-    setAllEntries(entriesWithProjects);
-  } catch (err) {
-    console.error('Error fetching entries:', err);
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const getVisibleEntries = (): TimeEntryWithProject[] => {
     if (dateRange.start && dateRange.end) {
@@ -210,13 +216,12 @@ export default function TimeTrackedList({
           weekNumber: weekNum,
           weekLabel: `${year} · Week ${weekNum} · ${getWeekDateRange(date)}`,
           entries: [],
-          totalSeconds: 0
+          totalSeconds: 0,
         };
       }
       groups[key].entries.push(entry);
       groups[key].totalSeconds += entry.time_lapsed || 0;
     });
-
     return Object.values(groups).sort((a, b) =>
       a.year !== b.year ? b.year - a.year : b.weekNumber - a.weekNumber
     );
@@ -251,8 +256,6 @@ export default function TimeTrackedList({
     );
   };
 
-  const getSelectedEntriesData = () => allEntries.filter(e => selectedEntries.includes(e.id));
-
   const calculateDateRangeTotals = () => {
     const entries = getVisibleEntries();
     const totalSeconds = entries.reduce((sum, e) => sum + (e.time_lapsed || 0), 0);
@@ -260,7 +263,7 @@ export default function TimeTrackedList({
     return {
       totalSeconds,
       totalHours: totalHours.toFixed(2),
-      totalAmount: billableRate ? (totalHours * billableRate).toFixed(2) : null
+      totalAmount: billableRate ? (totalHours * billableRate).toFixed(2) : null,
     };
   };
 
@@ -272,21 +275,10 @@ export default function TimeTrackedList({
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  const formatDateOnly = (dateString: string): string => {
-    return new Date(dateString).toLocaleDateString();
-  };
+  const formatDateOnly = (dateString: string): string => new Date(dateString).toLocaleDateString();
 
-  const formatTimeOnly = (dateString: string): string => {
-  return new Date(dateString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
-
-  const parseProject = (project: unknown) => {
-    if (!project) return null;
-    if (typeof project === 'string') {
-      try { return JSON.parse(project); } catch { return null; }
-    }
-    return project;
-  };
+  const formatTimeOnly = (dateString: string): string =>
+    new Date(dateString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const renderTableHeader = () => (
     <thead>
@@ -337,7 +329,7 @@ export default function TimeTrackedList({
             </>
           ) : 'N/A'}
         </td>
-        <td><p style={{fontSize: '18px', color: 'var(--teal)'}}><strong>{formatTime(entry.time_lapsed)}</strong></p></td>
+        <td><p style={{ fontSize: '18px', color: 'var(--teal)' }}><strong>{formatTime(entry.time_lapsed)}</strong></p></td>
         <td>
           <p className='no-text-spacing' style={{ opacity: entry.billable ? '1' : '0.25', fontSize: '32px', lineHeight: '0', marginTop: '2px', color: entry.billable ? 'green' : 'black' }}>$</p>
         </td>
@@ -360,7 +352,6 @@ export default function TimeTrackedList({
   return (
     <div className='flex-start-start flex-column full-width'>
 
-      {/* Toolbar */}
       {showCalculations && (
         <div className='flex-center-spacebetween calculated-time-wrapper full-width' style={{ position: 'relative' }}>
           <div className='flex-center-start' style={{ gap: '12px', flexWrap: 'wrap' }}>
@@ -391,7 +382,6 @@ export default function TimeTrackedList({
               </div>
             )}
 
-            {/* Date Range Button */}
             <div ref={datePickerRef} style={{ position: 'relative' }}>
               <button
                 onClick={() => setShowDatePicker(p => !p)}
@@ -404,41 +394,25 @@ export default function TimeTrackedList({
               </button>
 
               {showDatePicker && (
-                <div className="calendar-box" style={{marginLeft: '-100px'}}>
+                <div className="calendar-box" style={{ marginLeft: '-100px' }}>
                   <strong>Select Date Range</strong>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontSize: '12px', fontWeight: 600 }}>From</label>
-                    <input
-                      type="date"
-                      value={tempStart}
-                      onChange={(e) => setTempStart(e.target.value)}
-                    />
+                    <input type="date" value={tempStart} onChange={(e) => setTempStart(e.target.value)} />
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontSize: '12px', fontWeight: 600 }}>To</label>
-                    <input
-                      type="date"
-                      value={tempEnd}
-                      onChange={(e) => setTempEnd(e.target.value)}
-                    />
+                    <input type="date" value={tempEnd} onChange={(e) => setTempEnd(e.target.value)} />
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={handleApplyDateRange}
-                      disabled={!tempStart || !tempEnd}
-                    >
-                      Apply
-                    </button>
-                    <button onClick={handleClearDateRange} className='system-button'>
-                      Clear
-                    </button>
+                    <button onClick={handleApplyDateRange} disabled={!tempStart || !tempEnd}>Apply</button>
+                    <button onClick={handleClearDateRange} className='system-button'>Clear</button>
                   </div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Date range total — only shown when range is active */}
           {isDateRangeActive && (
             <div className='flex-end-end flex-column'>
               <p className='no-text-spacing' style={{ fontSize: '12px', opacity: 0.6 }}>
@@ -453,66 +427,82 @@ export default function TimeTrackedList({
         </div>
       )}
 
-      {/* Entries */}
-      {/* Entries */}
-{visibleEntries.length === 0 ? (
-  <div style={{ padding: '20px 0', opacity: 0.5 }}>No time entries found.</div>
-) : loadStyle === 'fullList' ? (
-  <table className='full-width'>
-    {renderTableHeader()}
-    <tbody>
-      {visibleEntries.map(renderEntryRow)}
-    </tbody>
-  </table>
-) : (
-  <div className='full-width'>
-    {weekGroups.map((group) => {
-      const isCurrentWeek = group.weekNumber === currentWeekNum && group.year === new Date().getFullYear();
-      const isOld = isOlderThanOneMonth(group);
-      const isLoaded = loadedOldWeeks.has(group.key);
-
-      return (
-        <div key={group.key} className='full-width' style={{ marginBottom: '32px' }}>
-          <div className='flex-center-spacebetween' style={{
-            padding: '10px 14px',
-            backgroundColor: isCurrentWeek ? 'var(--accent, #4F46E5)' : 'var(--white-1, #f5f5f5)',
-            color: isCurrentWeek ? 'white' : 'inherit',
-            borderRadius: 'var(--br, 6px)',
-            marginBottom: '8px'
-          }}>
-            <strong>{group.weekLabel}{isCurrentWeek ? ' — Current' : ''}</strong>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <span>{formatTime(group.totalSeconds)}</span>
-              {billableRate && (
-                <span style={{ color: isCurrentWeek ? 'rgba(255,255,255,0.85)' : 'green' }}>
-                  ${((group.totalSeconds / 3600) * billableRate).toFixed(2)}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {isOld && !isLoaded && !isDateRangeActive ? (
-            <button
-              className='system-button'
-              style={{ width: '100%', padding: '10px', opacity: 0.6 }}
-              onClick={() => setLoadedOldWeeks(prev => new Set([...prev, group.key]))}
-            >
-              Load {group.entries.length} entries from {group.weekLabel}
-            </button>
-          ) : (
-            <table className='full-width'>
-              {renderTableHeader()}
-              <tbody>
-                {group.entries.map(renderEntryRow)}
-              </tbody>
-            </table>
+      {/* Select all — only shown when controlled (used inside invoice toolbar) */}
+      {onSelectionChange && visibleEntries.length > 0 && (
+        <div className='flex-center-start' style={{ padding: '6px 0', gap: '8px', borderBottom: '0.5px solid var(--border)' }}>
+          <label className='flex-center-start' style={{ gap: '6px', fontSize: '12px', cursor: 'pointer' }}>
+            <input
+              type='checkbox'
+              checked={selectedEntries.length === visibleEntries.filter(e => !e.invoice_id).length && visibleEntries.filter(e => !e.invoice_id).length > 0}
+              onChange={handleSelectAll}
+            />
+            Select all uninvoiced
+          </label>
+          {selectedEntries.length > 0 && (
+            <span style={{ fontSize: '11px', opacity: 0.6 }}>
+              {selectedEntries.length} selected
+            </span>
           )}
         </div>
-      );
-    })}
-  </div>
-)}
+      )}
 
+      {visibleEntries.length === 0 ? (
+        <div style={{ padding: '20px 0', opacity: 0.5 }}>No time entries found.</div>
+      ) : loadStyle === 'fullList' ? (
+        <table className='full-width'>
+          {renderTableHeader()}
+          <tbody>
+            {visibleEntries.map(renderEntryRow)}
+          </tbody>
+        </table>
+      ) : (
+        <div className='full-width'>
+          {weekGroups.map((group) => {
+            const isCurrentWeek = group.weekNumber === currentWeekNum && group.year === new Date().getFullYear();
+            const isOld = isOlderThanOneMonth(group);
+            const isLoaded = loadedOldWeeks.has(group.key);
+
+            return (
+              <div key={group.key} className='full-width' style={{ marginBottom: '32px' }}>
+                <div className='flex-center-spacebetween' style={{
+                  padding: '10px 14px',
+                  backgroundColor: isCurrentWeek ? 'var(--accent, #4F46E5)' : 'var(--white-1, #f5f5f5)',
+                  color: isCurrentWeek ? 'white' : 'inherit',
+                  borderRadius: 'var(--br, 6px)',
+                  marginBottom: '8px',
+                }}>
+                  <strong>{group.weekLabel}{isCurrentWeek ? ' — Current' : ''}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                    <span>{formatTime(group.totalSeconds)}</span>
+                    {billableRate && (
+                      <span style={{ color: isCurrentWeek ? 'rgba(255,255,255,0.85)' : 'green' }}>
+                        ${((group.totalSeconds / 3600) * billableRate).toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {isOld && !isLoaded && !isDateRangeActive ? (
+                  <button
+                    className='system-button'
+                    style={{ width: '100%', padding: '10px', opacity: 0.6 }}
+                    onClick={() => setLoadedOldWeeks(prev => new Set([...prev, group.key]))}
+                  >
+                    Load {group.entries.length} entries from {group.weekLabel}
+                  </button>
+                ) : (
+                  <table className='full-width'>
+                    {renderTableHeader()}
+                    <tbody>
+                      {group.entries.map(renderEntryRow)}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
