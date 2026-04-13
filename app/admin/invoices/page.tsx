@@ -22,7 +22,7 @@ export default function InvoicesPage() {
         
       </div>
       </div>
-      <InvoiceList showCreateButton={true} />
+      <InvoiceList />
     </section>
   );
 }

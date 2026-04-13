@@ -47,6 +47,7 @@ export const pdfStyles = StyleSheet.create({
   col10: { width: '10%', fontSize: 9, textAlign: 'right' },
   col45: { width: '45%', fontSize: 9 },
   col15: { width: '15%', fontSize: 9, textAlign: 'right' },
+  col15bold: { width: '15%', fontSize: 9, textAlign: 'right', fontWeight: 600 },
   col20: { width: '20%', fontSize: 9, textAlign: 'right' },
 
   // ── Bottom: notes + totals ──

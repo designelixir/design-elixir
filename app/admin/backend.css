@@ -23,7 +23,7 @@
 html {max-width: 100vw; overflow-x: hidden; background-image: url('/burst.png'); background-origin: center bottom; background-size: cover; background-repeat: no-repeat; background-color: var(--navy); max-height: 100vh; padding: 10px; }
 body {width: 100%; margin: 0px; width: calc(100vw - 285px); max-height: 100vh; height: calc(100vh - 20px); }
 main {min-width: calc(100vw - 285px); margin: 0px;  height: calc(100vh - 22px);  border-radius: var(--br);}
-section {background: var(--opaque-white);   border-radius: var(--br); overflow-x: scroll;}
+section {background: var(--opaque-white);   border-radius: var(--br);}
 
 @media screen and (max-width: 850px) {
   body {flex-direction: column; }
@@ -59,11 +59,12 @@ section {background: var(--opaque-white);   border-radius: var(--br); overflow-x
 .empty {min-width: 100px;}
 
 .basic-padding {padding: var(--basic-padding);}
+.xs-basic-padding {padding: 10px;}
 .basic-padding-left-right {padding: 0 var(--basic-padding)}
 .basic-padding-top-bottom {padding: var(--basic-padding) 0}
 
 h1 { font-size: 32px; line-height: 1.25; margin: 0;}
-h2 { font-size: clamp(2rem, 1.5vw + 1rem, 2.5rem); line-height: 1.25; margin: 12.5px 0px; }
+h2 { font-size: 28px; line-height: 1.25; margin: 12.5px 0px; }
 h3 {margin: 0;}
 
 h4 {font-size: 24px; font-weight: 400;}
@@ -81,23 +82,28 @@ a:hover {text-decoration: underline;}
 .white-text {color: white!important}
 .black-text {color: black!important;}
 .red-text {color: var(--red)}
+.teal-text {color: var(--teal)}
 .centered-text {text-align: center!important;}
 .nowrap {white-space: nowrap;}
+.xsmall-text {font-size: 8px;}
 .small-text {font-size: 12px;}
 .active-link {text-decoration: underline;}
 hr {margin: 25px 0; opacity: 0.25;}
-
+.br {border-radius: var(--br);}
 
 
 button {padding: 10px 20px; margin: 5px; cursor: pointer; text-transform: uppercase; font-weight: 600; background: var(--navy); opacity: 0.8; color: white; border: unset; border-radius: 5px; white-space: nowrap;}
+.green-button {background: var(--green); color: white;}
 button:hover {opacity: 1; cursor: pointer; }
 .action-button {background-color: var(--green);}
-.system-button {background-color: var(--white-1); color: black;}
+.system-button {background-color: var(--white-1); color: black; border: 2px solid var(--white-2); font-size: 16px; line-height: 16px;}
+.system-button:hover {cursor: pointer; background: var(--white-2)}
 .transparent-button {background-color: transparent!important; padding: 10px!important; color: black!important;}
 .icon-button {padding: 0px; background-color: transparent!important; opacity: 0.25;}
 .icon-button:hover {opacity: 1;}
 .tab-button {border-radius: 5px 5px 0 0; background: var(--white-4); margin: 0 2px;}
 .tab-button-active {background: #2e2e2e;}
+
 
 .switch { position: relative; display: inline-block; width: 50px; height: 24px; }
 .switch input { opacity: 0; width: 0; height: 0; }
@@ -106,8 +112,20 @@ button:hover {opacity: 1; cursor: pointer; }
 input:checked + .slider { background-color: #4CAF50; }
 input:checked + .slider:before { transform: translateX(26px); }
 
+/* Remove number input spinners */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
 /* Forms / inputs */
 label {font-weight: 800; text-transform: uppercase; margin-bottom: 5px; font-size: 12px;}
+.label-wrapper {margin: 10px 0;}
+.label-wrapper input {width: 100%; padding: 8px; margin-top: 5px;}
 input {padding: 10px!important; font-size: 12px; border: 1px solid black; border-radius: var(--br); color: black;}
 select {padding: 10px!important; font-size: 12px; border: 1px solid black; background: white; border-radius: var(--br); font-family: var(--greycliff)}
 textarea {padding: 8px; font-size: 12px; border: 1px solid black; border-radius: var(--br); color: black;}
@@ -119,9 +137,12 @@ textarea {padding: 8px; font-size: 12px; border: 1px solid black; border-radius:
 
 table {border-collapse: collapse; width: 100%;}
 tr {border-bottom: 2px solid var(--white-2)}
+.selected-row {border: 2px solid var(--lavender)!important; }
+.selected-row td {background: rgba(142, 161, 228, 0.5); }
 th { text-align: left; padding: 10px;  background: white;}
 td { padding: 10px; background: white;}t
 td h3 {font-weight: 400;}
+
 
 /* QR code generator */
 .qr-container {min-height:100vh; background:linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding:40px 20px; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -155,10 +176,12 @@ td h3 {font-weight: 400;}
 
 /* Time Tracker Bar */
 #timeTracker {background: var(--opaque-white); border-radius: var(--br); padding: 5px; margin-bottom: 10px;}
-.circle {min-width: 15px; height: 15px; border-radius: 50%; margin: 0 5px;}
+.circle {min-width: 15px; box-shadow: 0px 0px 1px black; height: 15px; border-radius: 50%; margin: 0 5px;}
 .circle-small {min-width: 10px; height: 10px; border-radius: 50%; margin: 0 2.5px;}
 .circle-wrapper {display: flex; align-items: center; gap: 8px; white-space: nowrap;}
 
+.duration-text {font-size: 18px; font-weight: 800;}
+.billable-dollar {font-size: 32px; text-align: center; line-height: 0; margin-top: 2px;}
 
 .time-tracker-time {font-size: 24px; font-weight: bold; padding: 0 15px; }
 
@@ -167,15 +190,26 @@ td h3 {font-weight: 400;}
 .time-tracker-wrapper {background: white; border-radius: var(--br); }
 .calculated-time-wrapper {background: white; margin-bottom: 10px; border-radius: var(--br); padding: 10px;}
 
-/* Search and Select Client */
-.select-client-wrapper {border-left: 1px solid var(--white-3); padding-left: 10px}
-.search-select-client-box {position: absolute; top: 100%; left: 5px; right: 0; background: white; max-height: 400px; padding: 5px; overflow-y: auto; z-index: 1000; margin-top: 5px; border: 1px solid black; border-radius: var(--br); width: 300px;}
-.search-select-client-entry {padding: 10px; border-bottom: 1px solid var(--white-3); cursor: pointer; white-space: nowrap; }
+/* Module Popup window */
+.module-popup-container {position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; right: 0; bottom: 0; background-color: rgba(0,0,0,0.5); backdrop-filter: blur(1px); z-index: 1000;}
+.module-popup {background: white; max-height: 90vh; overflow-y: auto; max-width: 90vw;}
+.module-popup-header {min-width: 40vw; margin-bottom: var(--basic-padding)}
+.module-popup-inner {max-height: 50vh; overflow-y: scroll;}
 
+/* Search and Select Client */
+.select-client-wrapper {background: var(--white-1); border-radius: var(--br)  0 0 var(--br);  border: 1px solid var(--white-3)}
+.search-select-client-box {position: absolute; top: 100%; left: 5px; right: 0; background: white; max-height: 400px; padding: 5px; overflow-y: auto; z-index: 1000; margin-top: 5px; border: 1px solid black; border-radius: var(--br); width: 300px;}
+.search-select-client-entry {padding: 8px; border-bottom: 1px solid var(--white-3); cursor: pointer; white-space: nowrap; }
+.select-client-input {border: unset; background: unset; width: 100%; border-radius: unset!important;}
 
 /* Selectable Calendar */
-.selectable-calendar-button {width: 50px; padding: 10px;  margin: unset; border-left: 1px solid var(--white-3) }
+.selectable-calendar-button {width: 50px; height: 51px;   margin: unset; background: var(--white-1); border-radius: var(--br); border: 1px solid var(--white-3) }
 .calendar-box {position: absolute; top: 100%; left: 5px; background: white; border: 1px solid black; border-radius: 0 0 var(--br) var(--br); padding: 15px;  z-index: 1000; margin-top: -5px; box-shadow: var(--box-shadow); width: 250px;}
+
+/* Invoice List */
+
+.partially-paid-invoice-row td {background: rgba(245, 158, 11,0.15);}
+.unpaid-invoice-row td {background: rgb(255, 0, 0, 0.15);}
 
 /* Clients */
 .client-tag-wrapper {display: flex; align-items: center; justify-content: flex-start; background-color: var(--white-2); border-radius: var(--br); font-size: 14px; padding: 5px; gap: 5px; max-width: 250px; overflow: clip;}
@@ -220,7 +254,7 @@ td h3 {font-weight: 400;}
 .pdf-header h1 {font-size: 36px;}
 
 /* PDFToolbar.tsx */
-.pdf-toolbar-wrapper {width: 100%; max-width: 50%; min-width: 400px;}
+.pdf-toolbar-wrapper {width: 100%; min-width: 400px;}
 .pdf-tab-container {border: 2px solid var(--white-3); padding: 10px;}
 .pdf-line-items-table th {font-weight: 800; text-transform: uppercase; margin-bottom: 5px; font-size: 12px;}
 .pdf-line-items-table td {padding: 3px 2px;}

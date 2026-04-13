@@ -61,10 +61,10 @@ export default function InvoiceDocument({ fields, items }: { fields: InvoiceFiel
             </View>
             <View style={{ width: '48%' }}>
               <Text style={s.sectionTitle}>From:</Text>
-              <Text style={s.partyCompany}>Design Elixir Studio</Text>
+               <Text style={s.partyCompany}>{fields.fromName}</Text>
               <Text style={s.partyName}>Megan Byers</Text>
-              <Text style={s.partyDetail}>megan@designelixir.studio</Text>
-              <Text style={s.partyDetail}>303.960.1941</Text>
+              <Text style={s.partyDetail}>{fields.fromEmail}</Text>
+              <Text style={s.partyDetail}>{fields.fromPhone}</Text>
             </View>
           </View>
 
@@ -85,7 +85,7 @@ export default function InvoiceDocument({ fields, items }: { fields: InvoiceFiel
                   <Text style={s.col15}>{item.desc || item.rate > 0 ? item.type : ''}</Text>
                   <Text style={s.col10}>{item.desc || item.rate > 0 ? (item.qtyDisplay ?? item.qty) : ''}</Text>
                   <Text style={s.col15}>{item.rate > 0 ? fmt(item.rate) : ''}</Text>
-                  <Text style={[s.col15, { fontFamily: 'Helvetica-Bold' }]}>{item.rate > 0 ? fmt(item.qty * item.rate) : ''}</Text>
+                  <Text style={s.col15bold}>{item.rate > 0 ? fmt(item.qty * item.rate) : ''}</Text>
                 </View>
               ))}
             </View>
@@ -113,11 +113,7 @@ export default function InvoiceDocument({ fields, items }: { fields: InvoiceFiel
                     <Text style={s.balanceDueLabel}>Balance Due By</Text>
                     <Text style={s.balanceDueValue}>{fmtDate(fields.invDue)}</Text>
                 </View>
-                {fields.paid && (
-                    <View style={s.paidBadge}>
-                    <Text style={s.paidText}>PAID</Text>
-                    </View>
-                )}
+                
             </View>
             <View style={s.paymentRight}>
               {fields.notes ? (
@@ -126,6 +122,11 @@ export default function InvoiceDocument({ fields, items }: { fields: InvoiceFiel
                   <Text style={s.noteText}>{fields.notes}</Text>
                 </>
               ) : null}
+              {fields.paid && (
+                    <View style={s.paidBadge}>
+                    <Text style={s.paidText}>PAID</Text>
+                    </View>
+                )}
             </View>
           </View>
 
@@ -153,8 +154,9 @@ export default function InvoiceDocument({ fields, items }: { fields: InvoiceFiel
             <View style={s.paymentRight}>
               <Text style={s.paymentTitle}>Please make all checks payable to:</Text>
               <Text style={s.paymentDetail}>Megan Byers</Text>
-              <Text style={s.paymentDetail}>6451 E Highway 82, Unit D</Text>
-              <Text style={s.paymentDetail}>Twin Lakes, CO, 81251</Text>
+              {fields.fromAddress.split('\n').map((line, i) => (
+                <Text key={i} style={s.paymentDetail}>{line}</Text>
+              ))}
             </View>
           </View>
 

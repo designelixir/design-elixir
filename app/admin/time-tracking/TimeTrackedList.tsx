@@ -7,6 +7,8 @@ import EditTimeEntry from './EditTimeEntry';
 import SearchAndSelectClient from '../components/SearchAndSelectClient';
 import { useTimeEntries } from '../context/TimeEntriesContext';
 import { fetchTimeEntriesAction } from '../actions/timeActions';
+import Link from 'next/link';
+import Image from 'next/image';
 
 interface TimeTrackedListProps {
   filterProjectIds?: string[];
@@ -18,6 +20,9 @@ interface TimeTrackedListProps {
   loadStyle?: 'byWeeks' | 'fullList';
   selectedEntries?: string[];
   onSelectionChange?: (ids: string[]) => void;
+  onEntriesLoaded?: (entries: TimeEntryWithProject[]) => void;
+  highlightInvoiceId?: string;
+  readOnly?: boolean;
 }
 
 interface TimeEntryWithProject extends TimeEntry {
@@ -79,6 +84,9 @@ export default function TimeTrackedList({
   loadStyle = 'byWeeks',
   selectedEntries: controlledSelectedEntries,
   onSelectionChange,
+  onEntriesLoaded,
+  highlightInvoiceId,
+  readOnly,
 }: TimeTrackedListProps) {
   const { refreshTrigger } = useTimeEntries();
   const [allEntries, setAllEntries] = useState<TimeEntryWithProject[]>([]);
@@ -94,13 +102,18 @@ export default function TimeTrackedList({
   const [tempEnd, setTempEnd] = useState('');
   const datePickerRef = useRef<HTMLDivElement>(null);
 
-  // Controlled vs uncontrolled selection
   const selectedEntries = controlledSelectedEntries ?? internalSelectedEntries;
+
   const setSelectedEntries = (updater: string[] | ((prev: string[]) => string[])) => {
     const next = typeof updater === 'function' ? updater(selectedEntries) : updater;
     setInternalSelectedEntries(next);
     onSelectionChange?.(next);
   };
+
+  const hasSeededRef = useRef(false);
+
+
+
 
   const hasFixedFilter = filterProjectIds && filterProjectIds.length > 0;
 
@@ -158,7 +171,7 @@ export default function TimeTrackedList({
 
       let filtered: TimeEntry[] = data ?? [];
       if (!showInvoicedAsWell) {
-        filtered = filtered.filter((e: TimeEntry) => e.invoice_id == null);
+        filtered = filtered.filter((e: TimeEntry) => e.invoice_id == null || e.invoice_id === highlightInvoiceId);
       }
 
       const entriesWithProjects: TimeEntryWithProject[] = filtered.map((entry: TimeEntry) => {
@@ -183,6 +196,19 @@ export default function TimeTrackedList({
       });
 
       setAllEntries(entriesWithProjects);
+      onEntriesLoaded?.(entriesWithProjects);
+
+      if (highlightInvoiceId && !hasSeededRef.current) {
+  const alreadyHighlighted = entriesWithProjects
+    .filter(e => e.invoice_id === highlightInvoiceId)
+    .map(e => e.id);
+  if (alreadyHighlighted.length > 0) {
+    hasSeededRef.current = true;
+    const merged = Array.from(new Set([...(controlledSelectedEntries ?? []), ...alreadyHighlighted]));
+    onSelectionChange?.(merged);
+  }
+}
+
     } catch (err) {
       console.error('Error fetching entries:', err);
     } finally {
@@ -242,12 +268,10 @@ export default function TimeTrackedList({
   };
 
   const handleSelectAll = () => {
-    const uninvoiced = getVisibleEntries().filter(e => e.invoice_id == null);
-    if (selectedEntries.length === uninvoiced.length) {
-      setSelectedEntries([]);
-    } else {
-      setSelectedEntries(uninvoiced.map(e => e.id));
-    }
+    const selectable = getVisibleEntries().filter(e => e.invoice_id == null || e.invoice_id === highlightInvoiceId);
+    const selectableIds = selectable.map(e => e.id);
+    const allSelected = selectableIds.every(id => selectedEntries.includes(id));
+    setSelectedEntries(allSelected ? [] : selectableIds);
   };
 
   const handleSelectEntry = (entryId: string) => {
@@ -283,37 +307,68 @@ export default function TimeTrackedList({
   const renderTableHeader = () => (
     <thead>
       <tr>
-        <th></th>
-        <th>Description</th>
-        <th>Project</th>
-        <th>Start Time</th>
-        <th>End Time</th>
-        <th>Duration</th>
-        <th>Billable</th>
-        <th>Invoice</th>
-        <th>Edit</th>
+        <th>
+          {onSelectionChange && visibleEntries.length > 0 && (
+            <div className='flex-start-start flex-column' style={{ gap: '8px', borderBottom: '0.5px solid var(--border)' }}>
+              <label className='flex-center-start' style={{ gap: '6px', fontSize: '12px', cursor: 'pointer' }}>
+                <input
+                  type='checkbox'
+                  checked={
+                    getVisibleEntries()
+                      .filter(e => e.invoice_id == null || e.invoice_id === highlightInvoiceId)
+                      .every(e => selectedEntries.includes(e.id)) &&
+                    getVisibleEntries().filter(e => e.invoice_id == null || e.invoice_id === highlightInvoiceId).length > 0
+                  }
+                  onChange={handleSelectAll}
+                />
+                {selectedEntries.length > 0 && (
+                  <p className='no-text-spacing navy-text' style={{ fontSize: '9px', lineHeight: '0', padding: 0, margin: 0, textAlign: 'center', opacity: '0.5' }}>
+                    {selectedEntries.length}
+                  </p>
+                )}
+              </label>
+            </div>
+          )}
+        </th>
+        <th style={{ minWidth: '35%' }}><label>Description</label></th>
+        <th><label>Project</label></th>
+        <th><label>Start</label></th>
+        <th><label>End</label></th>
+        <th><label>Duration</label></th>
+        <th style={{ textAlign: 'center' }}><label>Billable?</label></th>
+        <th style={{ textAlign: 'center' }}><label>Invoice</label></th>
+        <th style={{ textAlign: 'center' }}><label>Edit</label></th>
       </tr>
     </thead>
   );
 
   const renderEntryRow = (entry: TimeEntryWithProject) => {
     const projectData = entry.projectData;
+    const isCheckedByInvoice = !!highlightInvoiceId && entry.invoice_id === highlightInvoiceId;
+    const isChecked = selectedEntries.includes(entry.id) || isCheckedByInvoice;
+    const isDisabled = !!entry.invoice_id && !isCheckedByInvoice;
+
     return (
-      <tr key={entry.id} style={{ borderBottom: '1px solid #eee', opacity: entry.invoice_id === null ? '1' : '0.5' }}>
+      <tr
+        key={entry.id}
+        className={isChecked ? 'selected-row' : ''}
+        style={{ borderBottom: '1px solid #eee', opacity: isDisabled ? '0.4' : '1' }}
+      >
         <td style={{ padding: '10px' }}>
           <input
-            type="checkbox"
-            checked={selectedEntries.includes(entry.id)}
-            onChange={() => handleSelectEntry(entry.id)}
-            disabled={entry.invoice_id !== null}
-          />
+  type="checkbox"
+  checked={isChecked}
+  onChange={readOnly ? undefined : () => handleSelectEntry(entry.id)}
+  readOnly={readOnly}
+  disabled={readOnly ? false : isDisabled}
+/>
         </td>
-        <td>{entry.description || 'No description'}</td>
+        <td><p className='small-text'>{entry.description || 'No description'}</p></td>
         <td style={{ padding: '10px' }}>
           {projectData ? (
             <div className='circle-wrapper client-tag-wrapper'>
-              <div style={{ backgroundColor: projectData.color }} className='circle' />
-              <span>{projectData.project_name}</span>
+              <div style={{ backgroundColor: projectData.color }} className='circle-small' />
+              <span className='small-text'>{projectData.project_name}</span>
             </div>
           ) : <span>N/A</span>}
         </td>
@@ -329,12 +384,21 @@ export default function TimeTrackedList({
             </>
           ) : 'N/A'}
         </td>
-        <td><p style={{ fontSize: '18px', color: 'var(--teal)' }}><strong>{formatTime(entry.time_lapsed)}</strong></p></td>
+        <td><p className='teal-text duration-text'>{formatTime(entry.time_lapsed)}</p></td>
         <td>
-          <p className='no-text-spacing' style={{ opacity: entry.billable ? '1' : '0.25', fontSize: '32px', lineHeight: '0', marginTop: '2px', color: entry.billable ? 'green' : 'black' }}>$</p>
+          <p className='no-text-spacing billable-dollar' style={{ opacity: entry.billable ? '1' : '0.25', color: entry.billable ? 'green' : 'black' }}>$</p>
         </td>
-        <td>{entry.invoice_id}</td>
-        <td style={{ padding: '10px' }}>
+        <td>
+          {entry.invoice_id ? (
+            <Link href={`/admin/invoices/${entry.invoice_id}`} className='flex-center-center flex-column no-flex-grow'>
+              <Image src="/invoice.svg" height={25} width={25} alt="invoice icon" />
+              <span className='xsmall-text no-text-spacing' style={{ fontSize: '8px' }}>{entry.invoice_id}</span>
+            </Link>
+          ) : (
+            <p className='centered-text'>-</p>
+          )}
+        </td>
+        <td className='centered-text' style={{ padding: '10px' }}>
           <EditTimeEntry entry={entry} onEntryUpdated={fetchEntries} />
         </td>
       </tr>
@@ -355,7 +419,6 @@ export default function TimeTrackedList({
       {showCalculations && (
         <div className='flex-center-spacebetween calculated-time-wrapper full-width' style={{ position: 'relative' }}>
           <div className='flex-center-start' style={{ gap: '12px', flexWrap: 'wrap' }}>
-
             <label className='checkbox-wrapper'>
               <input
                 type="checkbox"
@@ -423,25 +486,6 @@ export default function TimeTrackedList({
                 <h3 className='no-text-spacing' style={{ color: 'green' }}>${dateRangeTotals.totalAmount}</h3>
               )}
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Select all — only shown when controlled (used inside invoice toolbar) */}
-      {onSelectionChange && visibleEntries.length > 0 && (
-        <div className='flex-center-start' style={{ padding: '6px 0', gap: '8px', borderBottom: '0.5px solid var(--border)' }}>
-          <label className='flex-center-start' style={{ gap: '6px', fontSize: '12px', cursor: 'pointer' }}>
-            <input
-              type='checkbox'
-              checked={selectedEntries.length === visibleEntries.filter(e => !e.invoice_id).length && visibleEntries.filter(e => !e.invoice_id).length > 0}
-              onChange={handleSelectAll}
-            />
-            Select all uninvoiced
-          </label>
-          {selectedEntries.length > 0 && (
-            <span style={{ fontSize: '11px', opacity: 0.6 }}>
-              {selectedEntries.length} selected
-            </span>
           )}
         </div>
       )}

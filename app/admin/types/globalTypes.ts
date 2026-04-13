@@ -119,6 +119,14 @@ export interface LineItem {
   total: number;
 }
 
+export interface InvoicePayment {
+  id: string;
+  method: string;
+  amount: number;
+  date_received: string;
+  fees: number;
+}
+
 export interface Invoice {
   id: string;
   created_at: string;
@@ -132,6 +140,7 @@ export interface Invoice {
   client_email: string;
   client_phone?: string;
   project_id?: number;
+  project_color?: string;
   project_name?: string;
   project_hourly?: number;
   time_entries: number[];
@@ -142,11 +151,9 @@ export interface Invoice {
   adjustments?: number;
   adjustments_descriptor?: string;
   notes?: string;
-  paid: boolean;
-  payment_method?: string;
-  fees?: number;
-  date_payment_received?: string;
   private_notes?: string;
+  paid: boolean;
+  payments: InvoicePayment[];
   draft: true;
 }
 
@@ -171,7 +178,7 @@ export interface InvoiceFields {
   invDue: string;
   invProject: string;
   paid: boolean;
-  paidDate: string;
+  payments: InvoicePayment[];
   notes: string;
   terms: string;
   footer: string;

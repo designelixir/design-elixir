@@ -11,15 +11,6 @@ import { PaymentEntry } from './PaymentEntry';
 import { saveInvoice, applyInvoiceToTimeEntries } from './invoiceActions';
 import { useRouter } from 'next/navigation';
 
-function generateInvoiceNumber(clientId: string | number): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const shortId = String(clientId).slice(0, 6).toUpperCase();
-  return `${year}${month}${day}_${shortId}`;
-}
-
 const DEFAULT_FIELDS: InvoiceFields = {
   fromName: 'Design Elixir Studio',
   fromEmail: 'megan@designelixir.studio',
@@ -34,8 +25,8 @@ const DEFAULT_FIELDS: InvoiceFields = {
   invDue: '',
   invProject: '',
   paid: false,
-  paidDate: '',
-  notes: 'Thank you for your business!',
+  payments: [],
+  notes: '',
   terms: '',
   footer: '',
   adjustments: 0,
@@ -57,7 +48,7 @@ function invoiceToFields(invoice: Invoice): InvoiceFields {
     invDue: invoice.invoice_due?.split('T')[0] ?? '',
     invProject: invoice.project_name || '',
     paid: invoice.paid,
-    paidDate: invoice.date_payment_received?.split('T')[0] ?? '',
+    payments: invoice.payments,
     notes: invoice.notes || '',
     terms: '',
     footer: '',
@@ -85,7 +76,11 @@ export default function InvoiceWrapper({ invoice }: Props) {
   const isEdit = !!invoice;
   const router = useRouter();
   const [selectedTimeEntryIds, setSelectedTimeEntryIds] = useState<string[]>([]);
-
+const [timeEntriesMeta, setTimeEntriesMeta] = useState<{
+  totalSeconds: number;
+  earliest: Date | null;
+  latest: Date | null;
+}>({ totalSeconds: 0, earliest: null, latest: null });
 
   const initialItems = invoice ? invoiceToItems(invoice) : [];
 
@@ -101,21 +96,31 @@ export default function InvoiceWrapper({ invoice }: Props) {
       client_last: invoice.client_last,
       project_id: String(invoice.project_id ?? ''),
       project_name: invoice.project_name || '',
-      project_color: '',
+      project_color: invoice.project_color || '',
       project_hourly: invoice.project_hourly || 50,
     } : null
   );
-  const [payments, setPayments] = useState<PaymentEntry[]>([]);
+  const [payments, setPayments] = useState<PaymentEntry[]>( invoice?.payments ?? [] );
   const [saving, setSaving] = useState(false);
-
-  const nextIdRef = useRef(
-    initialItems.length > 0 ? Math.max(...initialItems.map(i => i.id)) + 1 : 1
-  );
-
-  const debouncedFields = useDebounce(fields, 400);
+  const nextIdRef = useRef( initialItems.length > 0 ? Math.max(...initialItems.map(i => i.id)) + 1 : 1 );
   const filteredItems = useMemo(() => items.filter(i => i.desc.trim() !== ''), [items]);
-  const pdfItems = useDebounce(filteredItems, 600);
-const selectedTimeEntryIdsRef = useRef<string[]>([]);
+  const [committedFields, setCommittedFields] = useState<InvoiceFields>( invoice ? invoiceToFields(invoice) : DEFAULT_FIELDS );
+  const [committedItems, setCommittedItems] = useState<PDFLineItem[]>(initialItems);
+  const selectedTimeEntryIdsRef = useRef<string[]>([]);
+  const handleCommitToPDF = () => {
+    console.log(fields.fromAddress)
+    setCommittedFields(fields);
+    setCommittedItems(items.filter(i => i.desc.trim() !== ''));
+  };
+
+  const handleTimeEntriesSaved = (
+  ids: string[],
+  meta: { totalSeconds: number; earliest: Date | null; latest: Date | null }
+) => {
+  selectedTimeEntryIdsRef.current = ids;
+  setTimeEntriesMeta(meta);
+};
+
 
   const invoiceTotal = items.reduce((s, i) => s + i.qty * i.rate, 0)
     - (parseFloat(String(fields.adjustments)) || 0);
@@ -137,7 +142,6 @@ const selectedTimeEntryIdsRef = useRef<string[]>([]);
         toName: `${selectedClient.client_first} ${selectedClient.client_last}`,
         toEmail: data?.client_email || '',
         toPhone: data?.client_phone || '',
-        invNumber: generateInvoiceNumber(selectedClient.client_id),
         invProject: selectedClient.project_name || '',
       }));
 
@@ -168,18 +172,33 @@ const selectedTimeEntryIdsRef = useRef<string[]>([]);
     setFields(prev => ({ ...prev, toName: '', toEmail: '', toPhone: '', invNumber: '' }));
   };
 
-  const handleSave = async () => {
+const handleSave = async () => {
   setSaving(true);
   try {
-    const saved = await saveInvoice(fields, items, payments, selectedClient);
-    // In handleSave:
-if (selectedTimeEntryIdsRef.current.length > 0) {
-  await applyInvoiceToTimeEntries(
-    saved.id,
-    selectedTimeEntryIdsRef.current,
-    selectedClient?.project_hourly ? Number(selectedClient.project_hourly) : undefined,
-  );
-}
+    const timeEntryIds = selectedTimeEntryIdsRef.current.length > 0
+      ? selectedTimeEntryIdsRef.current
+      : (invoice?.time_entries?.map(String) ?? []);
+
+    const meta = timeEntriesMeta.totalSeconds > 0
+      ? timeEntriesMeta
+      : {
+          totalSeconds: invoice?.time_entries_sum ? invoice.time_entries_sum * 3600 : 0,
+          earliest: invoice?.start_date ? new Date(invoice.start_date) : null,
+          latest: invoice?.end_date ? new Date(invoice.end_date) : null,
+        };
+
+    const saved = await saveInvoice(
+      fields,
+      items,
+      payments,
+      selectedClient,
+      timeEntryIds,
+      meta,
+    );
+
+    if (selectedTimeEntryIdsRef.current.length > 0) {
+      await applyInvoiceToTimeEntries(saved.id, selectedTimeEntryIdsRef.current);
+    }
     if (!isEdit) router.push(`/admin/invoices/${saved.id}`);
   } catch (err) {
     console.error('Save failed:', err);
@@ -191,15 +210,16 @@ if (selectedTimeEntryIdsRef.current.length > 0) {
   return (
     <section className='full-width flex-start-start flex-column'>
       <InvoiceHeader
-        fields={debouncedFields}
-        items={pdfItems}
+        fields={committedFields}
+        items={committedItems}
         onSave={handleSave}
         saving={saving}
         isEdit={isEdit}
       />
       <div className='flex-start-spacebetween basic-padding full-width'>
         <div className='pdf-preview-container'>
-          <PDFPreview fields={debouncedFields} items={pdfItems} />
+          <PDFPreview fields={committedFields} items={committedItems} />
+
         </div>
         <PDFToolbar
           fields={fields}
@@ -214,7 +234,17 @@ if (selectedTimeEntryIdsRef.current.length > 0) {
           invoiceTotal={invoiceTotal}
           payments={payments}
           onPaymentsChange={setPayments}
-        onTimeEntrySelectionChange={setSelectedTimeEntryIds}
+          onTimeEntriesSaved={(ids, meta) => {
+              selectedTimeEntryIdsRef.current = ids;
+              setTimeEntriesMeta(meta);
+            }}
+          invoiceId={invoice?.id}
+          existingTimeEntryIds={invoice?.time_entries?.map(String) ?? []}
+
+          onCommitToPDF={handleCommitToPDF}
+
+
+
         />
       </div>
     </section>

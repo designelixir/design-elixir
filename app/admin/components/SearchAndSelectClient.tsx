@@ -171,14 +171,14 @@ export default function SearchAndSelectClient({ selectedClient, onClientSelect }
   };
 
   return (
-    <div ref={dropdownRef} className='select-client-wrapper flex-center-center' style={{ width: '100%', position: 'relative' }}>
+    <div ref={dropdownRef} className='flex-center-center' style={{ width: '100%', position: 'relative' }}>
       <div className='flex-center-start' style={{ width: '100%', position: 'relative' }}>
         {selectedClient && (
           <div className='circle' style={{ backgroundColor: selectedClient.project_color }} />
         )}
         <input
           type="text"
-          className='time-bar-input'
+          className='select-client-input'
           placeholder="Search clients..."
           value={selectedClient ? `${selectedClient.client_name} - ${selectedClient.project_name}` : searchTerm}
           onChange={(e) => {

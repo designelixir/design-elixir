@@ -371,8 +371,13 @@ export default function TimeTrackerBar({ onEntrySaved }: TimeTrackerBarProps) {
       <div className="time-tracker-wrapper flex-center-spacebetween" style={{border: error ? '2px solid red' : '2px solid #E7E8E8'}}>
         <div className="time-bar-input-wrapper flex-center-start full-width">
           <input className='time-bar-input' value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What are you working on?" style={{width: '40%'}}/>
-          <SearchAndSelectClient selectedClient={selectedClient} onClientSelect={setSelectedClient} />
-          <SelectableCalendar value={originalStartTime} onChange={handleStartTimeChange} label="Start Time" disabled={!isRecording} />
+          <div className='select-client-wrapper'>
+            <SearchAndSelectClient selectedClient={selectedClient} onClientSelect={setSelectedClient} />
+          </div>
+          
+          
+            <SelectableCalendar value={originalStartTime} onChange={handleStartTimeChange} label="Start Time" disabled={!isRecording} />
+          
           <button onClick={toggleBillable} className="time-bar-input system-button" style={{ opacity: billable ? '1' : '0.25', fontSize: '32px', lineHeight: '0', marginTop: '2px', color: billable ? 'green' : 'black' }} > $ </button>
           <div className="circle" style={{ backgroundColor: storageMode === 'online' ? '#4CAF50' : '#FFD700' }} title={storageMode === 'online' ? 'Stored online' : 'Stored locally'} />
           

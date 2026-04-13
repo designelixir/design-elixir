@@ -12,8 +12,11 @@ export default function TimeTrackingPage() {
   };
 
   return (
-    <div className='flex-start-start flex-column basic-padding'>
-      <h1>Time Tracking</h1>
+    <div className='flex-start-start full-width flex-column basic-padding'>
+      <div className="flex-center-spacebetween full-width" style={{marginBottom: '25px'}}>
+        <h1>Time Tracking</h1>
+      </div>
+      
       
 
       {/* <AddTimeCSV /> */}

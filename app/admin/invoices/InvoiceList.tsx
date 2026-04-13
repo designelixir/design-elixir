@@ -8,24 +8,70 @@ import Link from 'next/link';
 interface InvoiceListProps {
   clientId?: string;
   projectId?: string;
-  showCreateButton?: boolean;
 }
 
-type FilterType = 'all' | 'paid' | 'unpaid';
+function RatioPieChart({ ratio }: { ratio: number | null }) {
+  if (ratio === null) {
+    return (
+      <div style={{
+        width: 32, height: 32, borderRadius: '50%',
+        border: '2px solid var(--border)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: '14px', opacity: 0.4,
+      }}>?</div>
+    );
+  }
 
-export default function InvoiceList({ clientId, projectId, showCreateButton = true }: InvoiceListProps) {
+  
+
+  const clamped = Math.min(ratio, 1);
+  const pct = ratio * 100;
+  const color = ratio >= 0.85 ? '#22c55e' : ratio >= 0.65 ? '#f59e0b' : '#ef4444';
+
+  const r = 14;
+  const circ = 2 * Math.PI * r;
+  const dash = clamped * circ;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+      <svg width={32} height={32} viewBox="0 0 32 32" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx={16} cy={16} r={r} fill="none" stroke="var(--white-2, #e5e7eb)" strokeWidth={4} />
+        <circle
+          cx={16} cy={16} r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={4}
+          strokeDasharray={`${dash} ${circ}`}
+          strokeLinecap="round"
+        />
+      </svg>
+      <span style={{ fontSize: '9px', opacity: 0.6 }}>{pct.toFixed(0)}%</span>
+    </div>
+  );
+}
+
+export default function InvoiceList({ clientId, projectId }: InvoiceListProps) {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<FilterType>('unpaid');
+  const sorted = [...invoices].sort((a, b) => {
+    // Unpaid first
+    const aUnpaid = !a.paid ? 0 : 1;
+    const bUnpaid = !b.paid ? 0 : 1;
+    if (aUnpaid !== bUnpaid) return aUnpaid - bUnpaid;
+    // Then chronological by invoice_date
+    const aDate = a.invoice_date ? new Date(a.invoice_date).getTime() : 0;
+    const bDate = b.invoice_date ? new Date(b.invoice_date).getTime() : 0;
+    return aDate - bDate;
+  });
 
   useEffect(() => {
     fetchInvoices();
-  }, [activeFilter, clientId, projectId]);
+  }, [clientId, projectId]);
 
   const fetchInvoices = async () => {
     setLoading(true);
     try {
-      const data = await fetchInvoicesAction({ clientId, projectId, filterPaid: activeFilter });
+      const data = await fetchInvoicesAction({ clientId, projectId });
       setInvoices(data || []);
     } catch (err) {
       console.error('Error fetching invoices:', err);
@@ -34,117 +80,122 @@ export default function InvoiceList({ clientId, projectId, showCreateButton = tr
     }
   };
 
-  const formatTime = (seconds: number): string => {
-    if (!seconds) return '00:00:00';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  const getInvoiceTotal = (invoice: Invoice): number => {
+    return (invoice.line_items_total || 0) - (invoice.adjustments || 0);
   };
 
-  const calculateTimeTotal = (invoice: Invoice): number => {
-    if (!invoice.project_hourly || !invoice.time_entries_sum) return 0;
-    return (invoice.time_entries_sum / 3600) * invoice.project_hourly;
+  const getPaymentStatus = (invoice: Invoice) => {
+    const payments = Array.isArray(invoice.payments) ? invoice.payments : [];
+    const total = getInvoiceTotal(invoice);
+    const totalPaid = payments.reduce((s, p) => s + (p.amount || 0), 0);
+    if (payments.length === 0) return { label: 'Unpaid', color: 'orange' };
+    if (totalPaid >= total) return { label: 'Paid', color: 'green' };
+    return { label: `Partial (${((totalPaid / total) * 100).toFixed(0)}%)`, color: '#f59e0b' };
   };
 
-  const calculateGrandTotal = (invoice: Invoice): number => {
-    return calculateTimeTotal(invoice)
-      + (invoice.line_items_total || 0)
-      + (invoice.project_costs || 0)
-      + (invoice.adjustments || 0)
-      - (invoice.fees || 0);
+  // tracked hours = time_entries_sum (stored as hours)
+  // billed hours = invoice total / hourly rate
+  // ratio = billed / tracked (how much of tracked time was billed)
+  const getHoursData = (invoice: Invoice): {
+    trackedHours: number | null;
+    billedHours: number | null;
+    ratio: number | null;
+  } => {
+    const trackedHours = invoice.time_entries_sum ?? null;
+    const hourlyRate = invoice.project_hourly ?? null;
+    const invoiceTotal = getInvoiceTotal(invoice);
+
+    if (!hourlyRate) return { trackedHours, billedHours: null, ratio: null };
+
+    const billedHours = invoiceTotal / hourlyRate;
+    const ratio = trackedHours && trackedHours > 0 ? billedHours / trackedHours : null;
+
+    return { trackedHours, billedHours, ratio };
   };
 
-  const filters: { id: FilterType; label: string }[] = [
-    { id: 'unpaid', label: 'Unpaid' },
-    { id: 'paid', label: 'Paid' },
-    { id: 'all', label: 'All' },
-  ];
+  const fmtHours = (h: number | null): string => {
+    if (h === null) return '—';
+    return `${h.toFixed(2)}`;
+  };
 
-  const filteredInvoices = invoices.filter(inv => {
-    if (activeFilter === 'paid') return inv.paid;
-    if (activeFilter === 'unpaid') return !inv.paid;
-    return true;
-  });
+  if (loading) return <div>Loading invoices...</div>;
+  if (invoices.length === 0) return <p style={{ opacity: 0.5 }}>No invoices found.</p>;
 
   return (
-    <div className="flex-start-start flex-column full-width">
+    <table className='full-width'>
+      <thead>
+        <tr>
+          <th><label>Invoice ID</label></th>
+          <th style={{ textAlign: 'left' }}><label>Client</label></th>
+          
+          <th style={{ textAlign: 'left' }}><label>Date</label></th>
+          <th style={{ textAlign: 'right' }}><label>Tracked</label></th>
+          <th style={{ textAlign: 'right' }}><label>Billed</label></th>
+          <th style={{ textAlign: 'center' }}><label>Ratio</label></th>
+          <th style={{ textAlign: 'right' }}><label>Total</label></th>
+          <th style={{ textAlign: 'left' }}><label>Status</label></th>
+        </tr>
+      </thead>
+      <tbody>
+        {invoices.map(invoice => {
+          const total = getInvoiceTotal(invoice);
+          const status = getPaymentStatus(invoice);
+          const { trackedHours, billedHours, ratio } = getHoursData(invoice);
+          const currentYear = new Date().getFullYear();
+          const invoiceYear = invoice.invoice_date ? new Date(invoice.invoice_date).getFullYear() : currentYear;
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: '0', borderBottom: '2px solid var(--white-1, #e0e0e0)', marginBottom: '24px' }}>
-        {filters.map(f => (
-          <button
-            key={f.id}
-            onClick={() => setActiveFilter(f.id)}
-            className={activeFilter === f.id ? 'tab-button tab-button-active' : 'tab-button'}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <div>Loading invoices...</div>
-      ) : filteredInvoices.length === 0 ? (
-        <p style={{ opacity: 0.5 }}>No invoices found.</p>
-      ) : (
-        <table className="full-width">
-          <thead>
-            <tr>
-              <th>Invoice ID</th>
-              <th>Client</th>
-              <th>Project</th>
-              <th>Time Total</th>
-              <th>Time Amount</th>
-              <th>Line Items</th>
-              <th>Grand Total</th>
-              <th>Status</th>
-              <th>Actions</th>
+          return (
+            <tr
+              key={invoice.id}
+              className={
+                status.label === 'Paid' ? 'paid-invoice-row' :
+                status.label.startsWith('Partial') ? 'partially-paid-invoice-row' :
+                'unpaid-invoice-row'
+              }
+              style={{ opacity: invoiceYear < currentYear ? 0.25 : 1 }}
+            >
+              <td>
+                <Link href={`/admin/invoices/${invoice.id}`}>
+                  <strong>{invoice.id}</strong>
+                </Link>
+              </td>
+              <td>
+                <div key={projectId} className="search-select-client-entry" style={{border: 'unset', padding: 'unset'}}>
+              <div className='client-tag-wrapper' style={{backgroundColor: 'unset', }}>
+                <div className='circle' style={{ backgroundColor: invoice.project_color || '#CCCCCC' }} />
+                <p className='no-text-spacing'><Link href={`/admin/client-list/${invoice.client_id}`}>{invoice.client_first} {invoice.client_last} </Link> - <strong>{invoice.project_name}</strong></p>
+              </div>
+            </div>
+                </td>
+              
+              <td>
+                <p className='no-text-spacing'>
+                  {invoice.invoice_date ? new Date(invoice.invoice_date).toLocaleDateString() : '—'}
+                </p>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <p className='teal-text no-text-spacing'><strong>{fmtHours(trackedHours)}</strong></p>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <p className='no-text-spacing'>{fmtHours(billedHours)}</p>
+              </td>
+              <td style={{ textAlign: 'center' }}>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <RatioPieChart ratio={ratio} />
+                </div>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <strong style={{ color: 'green' }}>${total.toFixed(2)}</strong>
+              </td>
+              <td>
+                <span style={{ color: status.color, fontWeight: 'bold', fontSize: '13px' }}>
+                  {status.label}
+                </span>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {filteredInvoices.map((invoice) => {
-              const timeTotal = calculateTimeTotal(invoice);
-              const grandTotal = calculateGrandTotal(invoice);
-              return (
-                <tr key={invoice.id} style={{ opacity: invoice.paid ? 0.6 : 1 }}>
-                  <td>
-                    <Link href={`/invoices/${invoice.id}`}>
-                      <strong>{invoice.id}</strong>
-                    </Link>
-                  </td>
-                  <td>{invoice.client_first} {invoice.client_last}</td>
-                  <td>{invoice.project_name || 'N/A'}</td>
-                  <td><strong>{formatTime(invoice.time_entries_sum)}</strong></td>
-                  <td>
-                    {invoice.project_hourly
-                      ? <span style={{ color: 'green' }}>${timeTotal.toFixed(2)}</span>
-                      : <span>N/A</span>
-                    }
-                  </td>
-                  <td>
-                    <span style={{ color: 'green' }}>${invoice.line_items_total?.toFixed(2) || '0.00'}</span>
-                  </td>
-                  <td>
-                    <strong style={{ color: 'green', fontSize: '16px' }}>${grandTotal.toFixed(2)}</strong>
-                  </td>
-                  <td>
-                    {invoice.paid
-                      ? <span style={{ color: 'green', fontWeight: 'bold' }}>✓ Paid</span>
-                      : <span style={{ color: 'orange', fontWeight: 'bold' }}>Unpaid</span>
-                    }
-                  </td>
-                  <td>
-                    <Link href={`/invoices/${invoice.id}`}>
-                      <button className="system-button">View</button>
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </div>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
