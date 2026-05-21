@@ -12,7 +12,8 @@ const navItems: NavItem[] = [
   { title: "Client List", href: "/admin/client-list", icon: "/rating.png", section: "Design Elixir"},
   { title: "Time Tracker", href: "/admin/time-tracking", icon: "/clock.png", section: "Design Elixir"},
   {title: "Project List", href: "/admin/projects", icon: "/pencil-case.png", section: "Design Elixir"},
-  {title: "Invoices", href: '/admin/invoices', icon: "/coin.png", section: "Design Elixir"}
+  {title: "Invoices", href: '/admin/invoices', icon: "/coin.png", section: "Design Elixir"},
+  { title: "Mixpanel", href: "/admin/mixpanel", icon: "/qr-code.svg", section: 'Tools'},
 ];
 
 
